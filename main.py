@@ -2,6 +2,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from fee_calculator import calculate_fee
+# Wiremit API - Decimal conversion fix
 
 app = FastAPI(title="Wiremit Transfer Service")
 
