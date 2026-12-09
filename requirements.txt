@@ -4,3 +4,4 @@ uvicorn
 pydantic
 pytest
 httpx
+psycopg[binary]
