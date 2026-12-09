@@ -16,7 +16,7 @@ UNIQUE (id, customer_id)
 CREATE TABLE transfers (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     customer_id INTEGER NOT NULL REFERENCES customers(id),
-    recipient_id INTEGER NOT NULL, recipients(id),
+    recipient_id INTEGER NOT NULL,
     amount NUMERIC(12,2) NOT NULL CHECK (amount BETWEEN 10 AND 1000),
     fee NUMERIC(12,2) NOT NULL CHECK (fee >= 2.00),
     total NUMERIC(12,2) NOT NULL,
