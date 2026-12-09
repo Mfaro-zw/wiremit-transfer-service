@@ -1,21 +1,82 @@
-# Wiremit Transfer Service
+Wiremit Transfer Service
 
-A FastAPI microservice for calculating transfer fees.
+A Python FastAPI microservice for calculating international money transfer fees and managing transfer requests.
 
-## Fee Rules
-- Fee = 3% of transfer amount
-- Minimum fee = $2.00
+Fee Rules
 
-## Project Structure
-- `schema.sql` — Database schema
-- `seed.sql` — Sample data
-- `queries.sql` — Example queries
-- `fee_calculator.py` — Core fee logic
-- `main.py` — FastAPI API endpoints
-- `requirements.txt` — Dependencies
-- `test_api.py` — Automated tests
+- Transfer fee: 3% of the transfer amount.
+- Minimum fee: $2.00.
+- Supported transfer amounts: $10–$1,000.
+- Fees are rounded to two decimal places.
 
-## Run Locally
-```bash
+API Endpoints
+
+Method| Endpoint| Description
+GET| "/"| Welcome message
+POST| "/calculate-fee"| Calculate transfer fees
+POST| "/transfers"| Create a transfer
+GET| "/transfers/{transfer_id}"| Retrieve transfer details
+PATCH| "/transfers/{transfer_id}/cancel"| Cancel a transfer
+
+Project Structure
+
+- "main.py" — FastAPI application and endpoints.
+- "fee_calculator.py" — Transfer fee calculation logic.
+- "schema.sql" — PostgreSQL database schema.
+- "seed.sql" — Sample database records.
+- "queries.sql" — SQL queries for customer and transfer data.
+- "test_api.py" — Automated API tests.
+- "requirements.txt" — Python dependencies.
+- ".github/workflows/tests.yml" — GitHub Actions automated testing workflow.
+
+Technologies Used
+
+- Python
+- FastAPI
+- Pydantic
+- PostgreSQL
+- SQL
+- Pytest
+- GitHub Actions
+
+Installation and Setup
+
+Clone the repository:
+
+git clone https://github.com/Mfaro-zw/wiremit-transfer-service.git
+
+Navigate into the project directory:
+
+cd wiremit-transfer-service
+
+Install dependencies:
+
 pip install -r requirements.txt
+
+Run Locally
+
+Start the FastAPI application:
+
 uvicorn main:app --reload
+
+Open the API documentation in your browser:
+
+http://127.0.0.1:8000/docs
+
+Running Tests
+
+Execute automated tests using:
+
+pytest -v
+
+GitHub Actions is configured to run automated tests when changes are pushed to the main branch or pull requests are opened.
+
+Current Implementation
+
+The API currently supports fee calculation, transfer creation, transfer retrieval, and transfer cancellation.
+
+Transfer records currently use temporary in-memory storage. PostgreSQL database integration is a subsequent development step.
+
+Repository
+
+GitHub: https://github.com/Mfaro-zw/wiremit-transfer-service
