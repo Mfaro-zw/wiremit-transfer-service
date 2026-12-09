@@ -1,20 +1,73 @@
 
+import os
+
+import psycopg
+import pytest
 from fastapi.testclient import TestClient
+
 import main
 
 client = TestClient(main.app)
 
 
-def setup_function():
-    main.transfers.clear()
-    main.next_transfer_id = 1
+@pytest.fixture
+def database_pair():
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        pytest.skip("DATABASE_URL is not configured")
+
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            """
+            SELECT customer_id, id
+            FROM recipients
+            ORDER BY id
+            LIMIT 1
+            """
+        ).fetchone()
+
+    if row is None:
+        pytest.fail("No test recipient found in the database")
+
+    return row[0], row[1]
+
+
+@pytest.fixture
+def created_transfer(database_pair):
+    customer_id, recipient_id = database_pair
+
+    response = client.post(
+        "/transfers",
+        json={
+            "customer_id": customer_id,
+            "recipient_id": recipient_id,
+            "amount": 100
+        }
+    )
+
+    assert response.status_code == 200
+
+    transfer = response.json()
+
+    yield transfer
+
+    database_url = os.getenv("DATABASE_URL")
+
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "DELETE FROM transfers WHERE id = %s",
+            (transfer["id"],)
+        )
 
 
 def test_welcome_endpoint():
     response = client.get("/")
 
     assert response.status_code == 200
-    assert response.json()["message"] == "Welcome to Wiremit Transfer Service"
+    assert response.json()["message"] == (
+        "Welcome to Wiremit Transfer Service"
+    )
 
 
 def test_calculate_fee():
@@ -29,63 +82,68 @@ def test_calculate_fee():
     assert response.json()["total"] == 103
 
 
-def test_create_transfer():
+def test_calculate_fee_minimum():
     response = client.post(
-        "/transfers",
-        json={"amount": 100}
+        "/calculate-fee",
+        json={"amount": 10}
     )
 
     assert response.status_code == 200
-    assert response.json()["id"] == 1
-    assert response.json()["status"] == "pending"
+    assert response.json()["amount"] == 10
+    assert response.json()["fee"] == 2
+    assert response.json()["total"] == 12
 
 
-def test_retrieve_transfer():
-    created = client.post(
-        "/transfers",
-        json={"amount": 100}
-    )
+def test_create_transfer(created_transfer):
+    assert created_transfer["amount"] == 100
+    assert created_transfer["fee"] == 3
+    assert created_transfer["total"] == 103
+    assert created_transfer["status"] == "PENDING"
 
-    transfer_id = created.json()["id"]
+
+def test_retrieve_transfer(created_transfer):
+    transfer_id = created_transfer["id"]
 
     response = client.get(f"/transfers/{transfer_id}")
 
     assert response.status_code == 200
+    assert response.json()["id"] == transfer_id
     assert response.json()["amount"] == 100
 
 
-def test_cancel_transfer():
-    created = client.post(
-        "/transfers",
-        json={"amount": 100}
-    )
-
-    transfer_id = created.json()["id"]
+def test_cancel_transfer(created_transfer):
+    transfer_id = created_transfer["id"]
 
     response = client.patch(
         f"/transfers/{transfer_id}/cancel"
     )
 
     assert response.status_code == 200
-    assert response.json()["status"] == "cancelled"
+    assert response.json()["status"] == "CANCELLED"
 
 
-def test_retrieve_missing_transfer():
-    response = client.get("/transfers/999")
-
-    assert response.status_code == 404
-
-
-def test_cancel_missing_transfer():
-    response = client.patch("/transfers/999/cancel")
+def test_retrieve_missing_transfer(database_pair):
+    response = client.get("/transfers/999999999")
 
     assert response.status_code == 404
 
 
-def test_invalid_transfer_amount():
+def test_cancel_missing_transfer(database_pair):
+    response = client.patch("/transfers/999999999/cancel")
+
+    assert response.status_code == 404
+
+
+def test_invalid_transfer_amount(database_pair):
+    customer_id, recipient_id = database_pair
+
     response = client.post(
         "/transfers",
-        json={"amount": 1001}
+        json={
+            "customer_id": customer_id,
+            "recipient_id": recipient_id,
+            "amount": 1001
+        }
     )
 
     assert response.status_code == 422
