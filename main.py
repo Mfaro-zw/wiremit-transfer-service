@@ -1,18 +1,40 @@
 
+import os
+from decimal import Decimal
+
+import psycopg
+from psycopg.rows import dict_row
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+
 from fee_calculator import calculate_fee
-# Wiremit API - Decimal conversion fix
 
 app = FastAPI(title="Wiremit Transfer Service")
 
-# Temporary storage for API testing
-transfers = {}
-next_transfer_id = 1
+
+# Connect to Neon PostgreSQL
+def get_connection():
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        raise RuntimeError("DATABASE_URL environment variable is missing")
+
+    return psycopg.connect(database_url, row_factory=dict_row)
 
 
+# Transfer request model
 class TransferRequest(BaseModel):
-    amount: float = Field(gt=0, le=1000)
+    customer_id: int = Field(gt=0)
+    recipient_id: int = Field(gt=0)
+    amount: Decimal = Field(ge=10, le=1000)
+
+
+# Format database transfer records
+def format_transfer(transfer):
+    transfer["amount"] = float(transfer["amount"])
+    transfer["fee"] = float(transfer["fee"])
+    transfer["total"] = float(transfer["total"])
+    return transfer
 
 
 # Welcome endpoint
@@ -26,67 +48,130 @@ def read_root():
 # Calculate transfer fee
 @app.post("/calculate-fee")
 def get_fee(request: TransferRequest):
-    amount = float(request.amount)
-    fee = float(calculate_fee(amount))
-    total = round(amount + fee, 2)
+    amount = request.amount
+    fee = Decimal(str(calculate_fee(float(amount)))).quantize(
+        Decimal("0.01")
+    )
+    total = amount + fee
 
     return {
-        "amount": amount,
-        "fee": round(fee, 2),
-        "total": total
+        "amount": float(amount),
+        "fee": float(fee),
+        "total": float(total)
     }
 
 
-# Create a new transfer
+# Create a new transfer in PostgreSQL
 @app.post("/transfers")
 def create_transfer(request: TransferRequest):
-    global next_transfer_id
+    amount = request.amount
+    fee = Decimal(str(calculate_fee(float(amount)))).quantize(
+        Decimal("0.01")
+    )
+    total = amount + fee
 
-    amount = float(request.amount)
-    fee = float(calculate_fee(amount))
-    total = round(amount + fee, 2)
+    try:
+        with get_connection() as conn:
 
-    transfer = {
-        "id": next_transfer_id,
-        "amount": amount,
-        "fee": round(fee, 2),
-        "total": total,
-        "status": "pending"
-    }
+            recipient = conn.execute(
+                """
+                SELECT id
+                FROM recipients
+                WHERE id = %s AND customer_id = %s
+                """,
+                (request.recipient_id, request.customer_id)
+            ).fetchone()
 
-    transfers[next_transfer_id] = transfer
-    next_transfer_id += 1
+            if recipient is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Recipient not found for this customer"
+                )
 
-    return transfer
+            transfer = conn.execute(
+                """
+                INSERT INTO transfers (
+                    customer_id,
+                    recipient_id,
+                    amount,
+                    fee,
+                    total,
+                    status
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING *
+                """,
+                (
+                    request.customer_id,
+                    request.recipient_id,
+                    amount,
+                    fee,
+                    total,
+                    "PENDING"
+                )
+            ).fetchone()
+
+            return format_transfer(transfer)
+
+    except HTTPException:
+        raise
 
 
-# Retrieve transfer details
+# Retrieve transfer details from PostgreSQL
 @app.get("/transfers/{transfer_id}")
 def get_transfer(transfer_id: int):
-    if transfer_id not in transfers:
-        raise HTTPException(
-            status_code=404,
-            detail="Transfer not found"
-        )
+    with get_connection() as conn:
+        transfer = conn.execute(
+            """
+            SELECT *
+            FROM transfers
+            WHERE id = %s
+            """,
+            (transfer_id,)
+        ).fetchone()
 
-    return transfers[transfer_id]
+        if transfer is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Transfer not found"
+            )
+
+        return format_transfer(transfer)
 
 
-# Cancel a transfer
+# Cancel a transfer in PostgreSQL
 @app.patch("/transfers/{transfer_id}/cancel")
 def cancel_transfer(transfer_id: int):
-    if transfer_id not in transfers:
-        raise HTTPException(
-            status_code=404,
-            detail="Transfer not found"
-        )
+    with get_connection() as conn:
+        transfer = conn.execute(
+            """
+            SELECT *
+            FROM transfers
+            WHERE id = %s
+            """,
+            (transfer_id,)
+        ).fetchone()
 
-    if transfers[transfer_id]["status"] == "cancelled":
-        raise HTTPException(
-            status_code=400,
-            detail="Transfer is already cancelled"
-        )
+        if transfer is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Transfer not found"
+            )
 
-    transfers[transfer_id]["status"] = "cancelled"
+        if transfer["status"] == "CANCELLED":
+            raise HTTPException(
+                status_code=400,
+                detail="Transfer is already cancelled"
+            )
 
-    return transfers[transfer_id]
+        updated_transfer = conn.execute(
+            """
+            UPDATE transfers
+            SET status = 'CANCELLED'
+            WHERE id = %s
+            RETURNING *
+            """,
+            (transfer_id,)
+        ).fetchone()
+
+        return format_transfer(updated_transfer)
