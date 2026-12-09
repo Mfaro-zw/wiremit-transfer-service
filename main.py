@@ -22,11 +22,23 @@ def get_connection():
     return psycopg.connect(database_url, row_factory=dict_row)
 
 
-# Transfer request model
+# Request model for fee calculation
+class FeeRequest(BaseModel):
+    amount: Decimal = Field(ge=10, le=1000)
+
+
+# Request model for creating transfers
 class TransferRequest(BaseModel):
     customer_id: int = Field(gt=0)
     recipient_id: int = Field(gt=0)
     amount: Decimal = Field(ge=10, le=1000)
+
+
+# Calculate fee safely using Decimal
+def get_fee_amount(amount):
+    return Decimal(str(calculate_fee(float(amount)))).quantize(
+        Decimal("0.01")
+    )
 
 
 # Format database transfer records
@@ -47,11 +59,9 @@ def read_root():
 
 # Calculate transfer fee
 @app.post("/calculate-fee")
-def get_fee(request: TransferRequest):
+def get_fee(request: FeeRequest):
     amount = request.amount
-    fee = Decimal(str(calculate_fee(float(amount)))).quantize(
-        Decimal("0.01")
-    )
+    fee = get_fee_amount(amount)
     total = amount + fee
 
     return {
@@ -65,56 +75,49 @@ def get_fee(request: TransferRequest):
 @app.post("/transfers")
 def create_transfer(request: TransferRequest):
     amount = request.amount
-    fee = Decimal(str(calculate_fee(float(amount)))).quantize(
-        Decimal("0.01")
-    )
+    fee = get_fee_amount(amount)
     total = amount + fee
 
-    try:
-        with get_connection() as conn:
+    with get_connection() as conn:
+        recipient = conn.execute(
+            """
+            SELECT id
+            FROM recipients
+            WHERE id = %s AND customer_id = %s
+            """,
+            (request.recipient_id, request.customer_id)
+        ).fetchone()
 
-            recipient = conn.execute(
-                """
-                SELECT id
-                FROM recipients
-                WHERE id = %s AND customer_id = %s
-                """,
-                (request.recipient_id, request.customer_id)
-            ).fetchone()
+        if recipient is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Recipient not found for this customer"
+            )
 
-            if recipient is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Recipient not found for this customer"
-                )
+        transfer = conn.execute(
+            """
+            INSERT INTO transfers (
+                customer_id,
+                recipient_id,
+                amount,
+                fee,
+                total,
+                status
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING *
+            """,
+            (
+                request.customer_id,
+                request.recipient_id,
+                amount,
+                fee,
+                total,
+                "PENDING"
+            )
+        ).fetchone()
 
-            transfer = conn.execute(
-                """
-                INSERT INTO transfers (
-                    customer_id,
-                    recipient_id,
-                    amount,
-                    fee,
-                    total,
-                    status
-                )
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING *
-                """,
-                (
-                    request.customer_id,
-                    request.recipient_id,
-                    amount,
-                    fee,
-                    total,
-                    "PENDING"
-                )
-            ).fetchone()
-
-            return format_transfer(transfer)
-
-    except HTTPException:
-        raise
+        return format_transfer(transfer)
 
 
 # Retrieve transfer details from PostgreSQL
