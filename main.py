@@ -5,7 +5,6 @@ from fee_calculator import calculate_fee
 
 app = FastAPI(title="Wiremit Transfer Service")
 
-
 # Temporary storage for API testing
 transfers = {}
 next_transfer_id = 1
@@ -26,13 +25,14 @@ def read_root():
 # Calculate transfer fee
 @app.post("/calculate-fee")
 def get_fee(request: TransferRequest):
-    fee = calculate_fee(request.amount)
-    total = request.amount + fee
+    amount = float(request.amount)
+    fee = float(calculate_fee(amount))
+    total = round(amount + fee, 2)
 
     return {
-        "amount": request.amount,
+        "amount": amount,
         "fee": round(fee, 2),
-        "total": round(total, 2)
+        "total": total
     }
 
 
@@ -41,14 +41,15 @@ def get_fee(request: TransferRequest):
 def create_transfer(request: TransferRequest):
     global next_transfer_id
 
-    fee = calculate_fee(request.amount)
-    total = request.amount + fee
+    amount = float(request.amount)
+    fee = float(calculate_fee(amount))
+    total = round(amount + fee, 2)
 
     transfer = {
         "id": next_transfer_id,
-        "amount": request.amount,
+        "amount": amount,
         "fee": round(fee, 2),
-        "total": round(total, 2),
+        "total": total,
         "status": "pending"
     }
 
