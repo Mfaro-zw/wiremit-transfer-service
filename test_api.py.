@@ -46,7 +46,7 @@ def created_transfer(database_pair):
         }
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 201
 
     transfer = response.json()
 
@@ -68,6 +68,13 @@ def test_welcome_endpoint():
     assert response.json()["message"] == (
         "Welcome to Wiremit Transfer Service"
     )
+
+
+def test_health_endpoint():
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
 
 
 def test_calculate_fee():
@@ -122,6 +129,22 @@ def test_cancel_transfer(created_transfer):
     assert response.json()["status"] == "CANCELLED"
 
 
+def test_cancel_non_pending_transfer(created_transfer):
+    transfer_id = created_transfer["id"]
+
+    cancel_response = client.patch(
+        f"/transfers/{transfer_id}/cancel"
+    )
+
+    assert cancel_response.status_code == 200
+
+    second_response = client.patch(
+        f"/transfers/{transfer_id}/cancel"
+    )
+
+    assert second_response.status_code == 409
+
+
 def test_retrieve_missing_transfer(database_pair):
     response = client.get("/transfers/999999999")
 
@@ -146,4 +169,36 @@ def test_invalid_transfer_amount(database_pair):
         }
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 400
+
+
+def test_customer_transfers(database_pair):
+    customer_id, recipient_id = database_pair
+
+    response = client.get(
+        f"/customers/{customer_id}/transfers"
+    )
+
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+
+def test_customer_transfers_with_status(database_pair):
+    customer_id, recipient_id = database_pair
+
+    response = client.get(
+        f"/customers/{customer_id}/transfers?status=PENDING"
+    )
+
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+
+def test_invalid_customer_transfer_status(database_pair):
+    customer_id, recipient_id = database_pair
+
+    response = client.get(
+        f"/customers/{customer_id}/transfers?status=INVALID"
+    )
+
+    assert response.status_code == 400
