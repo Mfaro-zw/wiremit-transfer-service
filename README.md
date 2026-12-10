@@ -80,3 +80,36 @@ Transfer records currently use temporary in-memory storage. PostgreSQL database 
 Repository
 
 GitHub: https://github.com/Mfaro-zw/wiremit-transfer-service
+
+## Docker Setup
+
+Build the Docker image:
+
+```bash
+docker build -t wiremit-transfer-service .
+```
+
+Run the application:
+
+```bash
+docker run -p 8000:8000 \
+  -e DATABASE_URL="your_database_connection_string" \
+  wiremit-transfer-service
+```
+
+Replace `your_database_connection_string` with your Neon PostgreSQL connection string.
+
+Access the API:
+
+- API: http://localhost:8000
+- API Documentation: http://localhost:8000/docs
+
+## Deployment
+
+The application is deployed on Render:
+
+https://wiremit-transfer-service.onrender.com
+
+Interactive API documentation:
+
+https://wiremit-transfer-service.onrender.com/docs
