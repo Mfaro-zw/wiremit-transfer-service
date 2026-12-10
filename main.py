@@ -253,3 +253,4 @@ def get_customer_transfers(
             ).fetchall()
 
         return [format_transfer(item) for item in transfers]
+
