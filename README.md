@@ -1,115 +1,239 @@
-Wiremit Transfer Service
 
-A Python FastAPI microservice for calculating international money transfer fees and managing transfer requests.
+# Wiremit Transfer Service
 
-Fee Rules
+A simple REST API for managing money transfers in USD. Built as part of the Wiremit Graduate Trainee Engineering practical assessment.
 
+## 1. Project Overview
+
+The service allows customers to create and manage transfers to their registered recipients.
+
+### Transfer Rules
+
+- All transfers are in USD.
+- Minimum transfer amount: $10.
+- Maximum transfer amount: $1,000.
 - Transfer fee: 3% of the transfer amount.
-- Minimum fee: $2.00.
-- Supported transfer amounts: $10–$1,000.
-- Fees are rounded to two decimal places.
+- Minimum transfer fee: $2.
+- New transfers are created with a PENDING status.
+- Only PENDING transfers can be cancelled.
 
-API Endpoints
+### Fee Calculation
 
-Method| Endpoint| Description
-GET| "/"| Welcome message
-POST| "/calculate-fee"| Calculate transfer fees
-POST| "/transfers"| Create a transfer
-GET| "/transfers/{transfer_id}"| Retrieve transfer details
-PATCH| "/transfers/{transfer_id}/cancel"| Cancel a transfer
+The fee is calculated as:
 
-Project Structure
+`Fee = Maximum of (3% of amount, $2)`
 
-- "main.py" — FastAPI application and endpoints.
-- "fee_calculator.py" — Transfer fee calculation logic.
-- "schema.sql" — PostgreSQL database schema.
-- "seed.sql" — Sample database records.
-- "queries.sql" — SQL queries for customer and transfer data.
-- "test_api.py" — Automated API tests.
-- "requirements.txt" — Python dependencies.
-- ".github/workflows/tests.yml" — GitHub Actions automated testing workflow.
+Examples:
 
-Technologies Used
+| Amount | Fee | Total |
+|---:|---:|---:|
+| $10.00 | $2.00 | $12.00 |
+| $50.00 | $2.00 | $52.00 |
+| $66.67 | $2.00 | $68.67 |
+| $100.00 | $3.00 | $103.00 |
+| $1,000.00 | $30.00 | $1,030.00 |
 
-- Python
+## 2. Technologies Used
+
+- Python 3.11
 - FastAPI
-- Pydantic
 - PostgreSQL
-- SQL
+- Neon PostgreSQL
+- Psycopg
 - Pytest
+- Docker
+- Docker Compose
 - GitHub Actions
+- Render
 
-Installation and Setup
+## 3. Project Structure
 
-Clone the repository:
+```text
+wiremit-transfer-service/
+│
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+│
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── requirements.txt
+├── schema.sql
+├── seed.sql
+├── queries.sql
+├── fee_calculator.py
+├── test_fee_calculator.py
+├── test_api.py
+├── main.py
+└── README.md
+```
 
+## 4. Running the Project with Docker
+
+### Requirements
+
+- Docker
+- Docker Compose
+
+### Setup
+
+1. Clone the repository:
+
+```bash
 git clone https://github.com/Mfaro-zw/wiremit-transfer-service.git
-
-Navigate into the project directory:
-
 cd wiremit-transfer-service
+```
+
+2. Copy `.env.example` to `.env`.
+
+3. Update the environment variables if necessary. Ensure the database password in `DATABASE_URL` matches `POSTGRES_PASSWORD`.
+
+4. Build and start the API and PostgreSQL database:
+
+```bash
+docker compose up --build
+```
+
+The database is initialised using `schema.sql` and populated with sample data from `seed.sql`.
+
+The API will be available at:
+
+`http://localhost:8000`
+
+Interactive API documentation:
+
+`http://localhost:8000/docs`
+
+Health check:
+
+`http://localhost:8000/health`
+
+To stop the services:
+
+```bash
+docker compose down
+```
+
+## 5. Running the Project Without Docker
+
+Install the dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Configure the `DATABASE_URL` environment variable with a valid PostgreSQL connection string.
+
+Start the API:
+
+```bash
+uvicorn main:app --reload
+```
+
+## 6. API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Welcome message |
+| GET | `/health` | Check API and database health |
+| POST | `/calculate-fee` | Calculate transfer fee |
+| POST | `/transfers` | Create a transfer |
+| GET | `/transfers/{transfer_id}` | Retrieve a transfer |
+| PATCH | `/transfers/{transfer_id}/cancel` | Cancel a pending transfer |
+| GET | `/customers/{customer_id}/transfers` | List customer transfers |
+
+The customer transfers endpoint supports an optional status filter, for example:
+
+`/customers/1/transfers?status=PENDING`
+
+### Example: Create a Transfer
+
+Request:
+
+```json
+{
+  "customerId": 1,
+  "recipientId": 1,
+  "amount": 100
+}
+```
+
+A successful request returns HTTP 201 and stores the transfer with its calculated fee, total, and PENDING status.
+
+Invalid amounts and invalid customer or recipient combinations return clear error responses.
+
+## 7. Database
+
+The PostgreSQL database contains three main tables:
+
+- `customers` - stores customer information.
+- `recipients` - stores recipients belonging to customers.
+- `transfers` - stores transfer amounts, fees, totals, statuses, and timestamps.
+
+The database schema includes primary keys, foreign keys, and constraints to protect data integrity.
+
+`seed.sql` provides sample records.
+
+`queries.sql` contains reporting queries, including pending transfers older than one hour, monthly customer transfer totals and fees, and customers who have never sent a transfer.
+
+## 8. Running Tests
 
 Install dependencies:
 
+```bash
 pip install -r requirements.txt
+```
 
-Run Locally
+Run the automated tests:
 
-Start the FastAPI application:
-
-uvicorn main:app --reload
-
-Open the API documentation in your browser:
-
-http://127.0.0.1:8000/docs
-
-Running Tests
-
-Execute automated tests using:
-
+```bash
 pytest -v
-
-GitHub Actions is configured to run automated tests when changes are pushed to the main branch or pull requests are opened.
-
-Current Implementation
-
-The API currently supports fee calculation, transfer creation, transfer retrieval, and transfer cancellation.
-
-Transfer records currently use temporary in-memory storage. PostgreSQL database integration is a subsequent development step.
-
-Repository
-
-GitHub: https://github.com/Mfaro-zw/wiremit-transfer-service
-
-## Docker Setup
-
-Build the Docker image:
-
-```bash
-docker build -t wiremit-transfer-service .
 ```
 
-Run the application:
+The fee calculator tests cover all five required fee examples.
 
-```bash
-docker run -p 8000:8000 \
-  -e DATABASE_URL="your_database_connection_string" \
-  wiremit-transfer-service
-```
+API tests cover transfer creation, retrieval, cancellation, validation, and customer transfer listing. Database-dependent API tests require a configured `DATABASE_URL`.
 
-Replace `your_database_connection_string` with your Neon PostgreSQL connection string.
+## 9. Continuous Integration
 
-Access the API:
+GitHub Actions automatically runs the test suite when changes are pushed to the main branch or a pull request is opened.
 
-- API: http://localhost:8000
-- API Documentation: http://localhost:8000/docs
+The workflow is configured in:
 
-## Deployment
+`.github/workflows/tests.yml`
 
-The application is deployed on Render:
+## 10. Assumptions and Design Decisions
+
+- PostgreSQL was selected for relational data storage and transaction support.
+- A recipient must belong to the customer initiating the transfer.
+- Transfer amounts are restricted to the range of $10 to $1,000.
+- The minimum fee is $2, even when 3% of the transfer amount is lower.
+- New transfers start with PENDING status.
+- Only pending transfers can be cancelled.
+- Environment variables are used for database configuration rather than hardcoding credentials.
+- Decimal arithmetic is used when calculating and storing monetary values.
+
+## 11. Future Improvements
+
+- Add customer authentication and authorisation.
+- Add pagination to transfer listing.
+- Introduce structured application logging.
+- Add more comprehensive integration tests.
+- Add transfer processing and payment-provider integration.
+
+## 12. Deployment
+
+The API is deployed on Render and uses a Neon PostgreSQL database.
+
+Live API:
 
 https://wiremit-transfer-service.onrender.com
 
 Interactive API documentation:
 
 https://wiremit-transfer-service.onrender.com/docs
+
+Health check:
+
+https://wiremit-transfer-service.onrender.com/health
