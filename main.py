@@ -7,6 +7,7 @@ from psycopg.rows import dict_row
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
 from fee_calculator import calculate_fee
@@ -19,7 +20,7 @@ app = FastAPI(title="Wiremit Transfer Service")
 async def validation_exception_handler(request, exc):
     return JSONResponse(
         status_code=400,
-        content={"detail": exc.errors()}
+        content={"detail": jsonable_encoder(exc.errors())}
     )
 
 
@@ -253,4 +254,3 @@ def get_customer_transfers(
             ).fetchall()
 
         return [format_transfer(item) for item in transfers]
-
